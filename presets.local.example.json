@@ -1,0 +1,60 @@
+{
+  "default": "research",
+  "presets": [
+    {
+      "id": "standard",
+      "name": "标准助手（我的覆盖版）",
+      "description": "在默认 standard 基础上移除 shell，只保留文件与联网能力",
+      "order": 10,
+      "plugins": [
+        {
+          "name": "files"
+        },
+        {
+          "name": "web"
+        },
+        {
+          "name": "web-fetch"
+        },
+        {
+          "name": "web-search",
+          "config": {
+            "providers": [
+              "tavily",
+              "bing"
+            ],
+            "fusion": "rrf",
+            "fusionK": 60,
+            "maxResults": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "my-lite",
+      "name": "我的极简预设",
+      "description": "新增 preset：只读文件 + 搜索",
+      "order": 15,
+      "plugins": [
+        {
+          "name": "files",
+          "config": {
+            "tools": [
+              "read_file",
+              "list_dir"
+            ]
+          }
+        },
+        {
+          "name": "web-search",
+          "config": {
+            "providers": [
+              "mock"
+            ],
+            "maxResults": 4
+          }
+        }
+      ]
+    }
+  ]
+}

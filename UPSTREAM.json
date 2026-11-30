@@ -1,0 +1,11 @@
+{
+  "name": "mini-harness",
+  "upstream": {
+    "repo": "self-built",
+    "note": "从 mini-harness-core 单文件 demo 演进而来，分层结构参考 agent-harness；preset/plugin 管理模型参考 deepseek-ai/deepseek-harness 的 agent-preset-registry / agent-preset"
+  },
+  "sync": {
+    "mode": "manual",
+    "lastSyncAt": "2026-11-26"
+  }
+}
