@@ -27,6 +27,15 @@
             "fusionK": 60,
             "maxResults": 6
           }
+        },
+        {
+          "name": "web-research",
+          "config": {
+            "fetchTop": 3
+          }
+        },
+        {
+          "name": "financial-report"
         }
       ]
     },

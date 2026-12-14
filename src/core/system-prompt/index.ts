@@ -28,6 +28,10 @@ export function buildSystemPrompt(ctx: SystemPromptContext): string {
     ? "当前已放开危险命令开关，但你仍应默认选择最安全的方案。"
     : "危险命令（rm -rf、mkfs、dd、shutdown 等）会被风控拦截并请求人工确认，被拒绝时不要反复重试。";
 
+  const hasResearch = ctx.tools.some((tool) => tool.name === "web_research");
+  const hasFetch = ctx.tools.some((tool) => tool.name === "web_fetch");
+  const hasFinancial = ctx.tools.some((tool) => tool.name === "financial_report");
+
   const presetLines = ctx.preset
     ? `\n## 当前预设
 - 名称：${ctx.preset.name ?? ctx.preset.id}（${ctx.preset.id}）
@@ -58,7 +62,7 @@ ${presetLines}${sectionText}
 3. 需要写入文件时用 write_file 传完整内容，不要用 echo 拼长文本。
 4. 命令输出会被截断，需要更多内容时用 read_file 的 offset/limit 分段读。
 5. 涉及最新信息、事实核查时优先使用 web_search，而不是凭记忆回答；需要网页全文再抓取具体 URL。
-
+${hasResearch ? "6. 精确数字、日期、编号、出处、人物背景：用 web_research 一次传多个查询并读取正文，不要只凭搜索摘要回答。\n" : ""}${hasFetch ? "7. 公告/报告如果是 PDF，直接 web_fetch 该 PDF；页面 403/验证码或搜索把中文拆成单字时，换关键词、换站点、找转载/百科/社媒，不要一次失败就放弃。\n" : ""}${hasFinancial ? "8. 港股/A股公司的财报、公告具体数字（上市开支、营收、亏损等）优先用 financial_report，它会定位公告并读取 PDF 原文。\n" : ""}
 ## 安全红线
 ${dangerLine}
 - 覆盖或删除文件前先备份；改动系统配置前先确认现状。

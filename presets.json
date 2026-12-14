@@ -7,11 +7,34 @@
       "description": "命令执行 + 文件读写 + 网页搜索，适合日常运维与编码任务",
       "order": 10,
       "plugins": [
-        { "name": "shell" },
-        { "name": "files" },
-        { "name": "web" },
-        { "name": "web-fetch" },
-        { "name": "web-search", "config": { "maxResults": 8 } }
+        {
+          "name": "shell"
+        },
+        {
+          "name": "files"
+        },
+        {
+          "name": "web"
+        },
+        {
+          "name": "web-fetch"
+        },
+        {
+          "name": "web-search",
+          "config": {
+            "maxResults": 8
+          }
+        },
+        {
+          "name": "web-research",
+          "config": {
+            "maxResults": 8,
+            "fetchTop": 3
+          }
+        },
+        {
+          "name": "financial-report"
+        }
       ]
     },
     {
@@ -20,10 +43,38 @@
       "description": "只读文件 + 网页搜索/抓取，不执行命令，适合资料调研",
       "order": 20,
       "plugins": [
-        { "name": "files", "config": { "tools": ["read_file", "list_dir", "search_files"] } },
-        { "name": "web" },
-        { "name": "web-fetch" },
-        { "name": "web-search", "config": { "maxResults": 8 } }
+        {
+          "name": "files",
+          "config": {
+            "tools": [
+              "read_file",
+              "list_dir",
+              "search_files"
+            ]
+          }
+        },
+        {
+          "name": "web"
+        },
+        {
+          "name": "web-fetch"
+        },
+        {
+          "name": "web-search",
+          "config": {
+            "maxResults": 8
+          }
+        },
+        {
+          "name": "web-research",
+          "config": {
+            "maxResults": 8,
+            "fetchTop": 3
+          }
+        },
+        {
+          "name": "financial-report"
+        }
       ]
     },
     {
@@ -32,9 +83,28 @@
       "description": "最小联网能力：web_search + web_fetch + 旧版抓取",
       "order": 30,
       "plugins": [
-        { "name": "web-search", "config": { "maxResults": 6 } },
-        { "name": "web" },
-        { "name": "web-fetch" }
+        {
+          "name": "web-search",
+          "config": {
+            "maxResults": 6
+          }
+        },
+        {
+          "name": "web"
+        },
+        {
+          "name": "web-fetch"
+        },
+        {
+          "name": "web-research",
+          "config": {
+            "maxResults": 6,
+            "fetchTop": 3
+          }
+        },
+        {
+          "name": "financial-report"
+        }
       ]
     },
     {
@@ -43,7 +113,15 @@
       "description": "只有 read_file / list_dir，用来验证 preset 之间的工具隔离",
       "order": 40,
       "plugins": [
-        { "name": "files", "config": { "tools": ["read_file", "list_dir"] } }
+        {
+          "name": "files",
+          "config": {
+            "tools": [
+              "read_file",
+              "list_dir"
+            ]
+          }
+        }
       ]
     }
   ]

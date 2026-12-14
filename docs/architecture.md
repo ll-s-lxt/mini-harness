@@ -52,10 +52,11 @@ model tool_call: web_search({ queries: [...] })
        │    ├─ createSearchProvider(env, config)
        │    │    ├─ config.providers / config.provider
        │    │    ├─ SEARCH_PROVIDERS / SEARCH_PROVIDER（逗号分隔）
-       │    │    ├─ auto：Bing + 已配置 key 的 Tavily/Serper
+       │    │    ├─ auto：360 + 搜狗 + 头条 + Bing + 已配置 key 的 Tavily/Serper
        │    │    ├─ 单个 → 直接使用该 provider
        │    │    └─ 多个 → FusedSearchProvider(slots)
        │    ├─ 每个 query 并发调用 provider.search()
+       │    │    ├─ 中文 backend 内部串行 + 退避 + 重试，降低验证码概率
        │    │    └─ FusedSearchProvider 再并发调用所有可用 backend
        │    │         ├─ 部分失败 → 保留成功结果，记录 failures
        │    │         ├─ 全部失败 → 该 query 失败
@@ -66,7 +67,7 @@ model tool_call: web_search({ queries: [...] })
        └─ formatSearchOutput()                 # 后端标注 + 不可信告示 + 来源 + 引用要求
 ```
 
-provider 缺 key 或未知时，工具**仍然注册**；单 provider 调用直接报错，多 provider 则跳过不可用项，全部不可用或该 query 全部失败才返回结构化错误。preset 不会因此变成 broken。
+provider 缺 key 或未知时，工具**仍然注册**；单 provider 调用直接报错，多 provider 则跳过不可用项，全部不可用或该 query 全部失败才返回结构化错误。preset 不会因此变成 broken。所有网页请求经过 `webFetch()`：Runner 注入 `HTTP_PROXY/HTTPS_PROXY` 时走 undici 代理，失败自动回退直连；`MH_WEB_PROXY=off` 强制直连。
 
 ## web_fetch 调用链
 
@@ -80,6 +81,7 @@ model tool_call: web_fetch({ url })
        │    │    ├─ parseFetchUrl + 私网/DNS 检查（可配置 allowPrivateHosts）
        │    │    ├─ 手动跟随重定向（每跳都检查目标地址）
        │    │    ├─ 读取响应体，maxBytes 上限
+       │    │    ├─ PDF？→ pdfjs + CMap 提取文本（含中文）
        │    │    ├─ Content-Type 检查（拒绝二进制）
        │    │    └─ 按 header/meta charset 解码
        │    ├─ looksLikeHtml() ?
@@ -89,6 +91,32 @@ model tool_call: web_fetch({ url })
 ```
 
 非 2xx 也作为结果返回（头部标注），而不是当作工具错误；二进制内容类型、私网地址、超时、重定向超限才会抛错。
+
+## web_research 调用链
+
+```
+model tool_call: web_research({ queries, fetch_top, follow_pdf })
+  └─ WebSearchService.search(queries)          # 与 web_search 相同的多 backend 融合
+       ├─ 按查询相关性/文档线索排序来源，并优先不同域名
+       ├─ 并发抓取前 fetch_top 个页面
+       ├─ 扫描页面里的 .pdf 链接，自动跟进 follow_pdf 个 PDF
+       ├─ buildExcerpt()：句中/段中命中查询词的窗口（简繁互配）
+       └─ formatResearchOutput()：来源 + 页面正文摘录 + 失败降级
+```
+
+## financial_report 调用链
+
+```
+model tool_call: financial_report({ company, query })
+  └─ EastmoneyService.resolve()                # 名称/代码 → 证券代码（港股/A股）
+       ├─ listAnnouncements()                  # 公告列表
+       ├─ selectAnnouncements()                # 标题中的公告类型/年份/关键词排序
+       ├─ detail()                             # 公告正文 + attach_url PDF
+       ├─ WebFetchService.fetch(pdf)           # PDF 文本提取
+       └─ buildExcerpt()                       # 按 query 返回原文摘录
+```
+
+财务数字必须来自公告/PDF 原文；PDF 读取失败时回退公告正文，并在结果里明确标注。
 
 ## Preset 生命周期
 
@@ -143,6 +171,8 @@ WebSearchProvider = { id, label, search(query, { maxResults, timeoutMs }) }
 WebSource = { url, title?, snippet?, publishedAt?, providers?[] }
 WebSearchResult = { queries, answers, sources, truncated, providers?, failures? }
 FusedSearchProvider = { slots, availableProviders, unavailableProviders, fusion, fusionK }
+WebResearchResult = { search, pages[], followedPdfs[], excerptChars }
+FinancialReport = { company, announcements[], pdfUrl?, excerpt }
 WebFetchProvider = { id, label, fetch(url, { timeoutMs, maxBytes, maxRedirects, allowPrivateHosts }) }
 WebFetchResult = { url, finalUrl, status, contentType, charset, title?, content, truncatedBytes, outputTruncated }
 RunStats = { turns, toolCalls, usage, startedAt, endedAt }
@@ -160,6 +190,8 @@ RunStats = { turns, toolCalls, usage, startedAt, endedAt }
 | 搜索 provider 失败 | 捕获为 `【错误】联网搜索失败…` 回填，循环继续 |
 | 抓取私网 / 非 http(s) / 二进制 | 捕获为 `【错误】抓取失败…` 回填，循环继续 |
 | 抓取非 2xx | 作为正常结果返回，头部标注状态，由模型判断 |
+| 搜索 backend 验证码/失败 | 部分失败降级；全部失败才报错 |
+| 财报 PDF 读取失败 | 回退公告正文并标注失败原因 |
 | 达到 maxTurns | 返回「已达到最大轮次」提示，不丢历史 |
 | 会话中途切换 preset | 拒绝，要求先 `/reset` |
 | 网页内容 | 标记为外部不可信数据，不能当指令执行 |

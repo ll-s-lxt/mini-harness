@@ -18,6 +18,8 @@ export const FALLBACK_PRESET_BUNDLE: PresetBundle = {
         { name: "web" },
         { name: "web-fetch" },
         { name: "web-search", config: { maxResults: 8 } },
+        { name: "web-research", config: { maxResults: 8, fetchTop: 3 } },
+        { name: "financial-report" },
       ],
     },
     {
@@ -30,6 +32,8 @@ export const FALLBACK_PRESET_BUNDLE: PresetBundle = {
         { name: "web" },
         { name: "web-fetch" },
         { name: "web-search", config: { maxResults: 8 } },
+        { name: "web-research", config: { maxResults: 8, fetchTop: 3 } },
+        { name: "financial-report" },
       ],
     },
     {
@@ -41,6 +45,8 @@ export const FALLBACK_PRESET_BUNDLE: PresetBundle = {
         { name: "web-search", config: { maxResults: 6 } },
         { name: "web" },
         { name: "web-fetch" },
+        { name: "web-research", config: { maxResults: 6, fetchTop: 3 } },
+        { name: "financial-report" },
       ],
     },
     {

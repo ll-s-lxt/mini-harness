@@ -5,7 +5,11 @@ import {
   createBingProvider,
   createMockSearchProvider,
   createSearchProvider,
+  parse360Results,
   parseBingResults,
+  parseSogouResults,
+  parseToutiaoResults,
+  unwrapToutiaoUrl,
 } from "../src/core/web/index.js";
 import type { WebSearchProvider } from "../src/core/web/index.js";
 import {
@@ -66,6 +70,96 @@ test("Bing 空结果时切换 cn.bing.com 重试一次", async () => {
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("360 解析：data-mdurl、摘要、去重与图片过滤", () => {
+  const html = `<ul class="result">
+    <li class="res-list">
+      <h3 class="res-title"><a href="https://www.so.com/link?m=x" data-mdurl="https://example.com/a">Result <em>A</em></a></h3>
+      <p class="res-desc">Summary A</p>
+    </li>
+    <li class="res-list">
+      <h3 class="res-title"><a href="https://www.so.com/link?m=y">Result B</a></h3>
+      <p class="res-desc">Summary B</p>
+    </li>
+    <li class="res-list">
+      <h3 class="res-title"><a href="https://example.com/a">Duplicate A</a></h3>
+    </li>
+    <li class="res-list">
+      <h3 class="res-title"><a href="https://image.so.com/i?q=x">Images</a></h3>
+    </li>
+  </ul>`;
+  const parsed = parse360Results(html, 10);
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0]?.url, "https://example.com/a");
+  assert.equal(parsed[0]?.title, "Result A");
+  assert.equal(parsed[0]?.snippet, "Summary A");
+  assert.equal(parsed[1]?.url, "https://www.so.com/link?m=y");
+  assert.equal(parse360Results(html, 1).length, 1);
+});
+
+test("360 移动端解析：jump 链接还原、摘要与查询词过滤", () => {
+  const html = `<div class="res-list">
+      <a class="alink" href="https://m.so.com/jump?u=https%3A%2F%2Fexample.com%2Fm%3Fa%3D1&m=1">
+        <h3 class="res-title">MINIMAX <em>中期业绩</em></h3>
+        <p class="summary">上市开支 5,733 千美元</p>
+      </a>
+    </div>
+    <div class="res-list">
+      <a class="alink" href="https://m.so.com/jump?u=https%3A%2F%2Funrelated.example%2F&m=2">
+        <h3 class="res-title">potentiometer</h3>
+        <p class="summary">electronic component</p>
+      </a>
+    </div>`;
+  const parsed = parse360Results(html, 10, "MINIMAX 中期业绩 上市开支");
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0]?.url, "https://example.com/m?a=1");
+  assert.equal(parsed[0]?.title, "MINIMAX 中期业绩");
+  assert.equal(parsed[0]?.snippet, "上市开支 5,733 千美元");
+
+  const unfiltered = parse360Results(html, 10);
+  assert.equal(unfiltered.length, 2);
+});
+
+test("搜狗解析：标题、直链、摘要与查询词过滤", () => {
+  const html = `<div class="vrwrap">
+      <h3 class="vr-title"><a href="https://4g.stockstar.com/detail/x">MINIMAX-W(00100.HK)：2026中期报告内容摘要</a></h3>
+      <div class="base-ellipsis clamp2">MINIMAX 发布中期报告，收入增长 283.1%。</div>
+    </div>
+    <div class="vrwrap">
+      <h3 class="vr-title"><a href="https://example.com/other">不相关内容</a></h3>
+      <div class="base-ellipsis">其它内容</div>
+    </div>`;
+  const parsed = parseSogouResults(html, 10, "MINIMAX 中期报告");
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0]?.url, "https://4g.stockstar.com/detail/x");
+  assert.match(parsed[0]?.title ?? "", /MINIMAX-W/);
+  assert.match(parsed[0]?.snippet ?? "", /283\.1%/);
+  assert.equal(parseSogouResults(html, 10).length, 2);
+});
+
+test("头条解析：双层跳转还原、标题/摘要与查询词过滤", () => {
+  const href =
+    "/search/jump?aid=1&url=" +
+    encodeURIComponent(
+      "https://article.zlink.toutiao.com/x?h5_url=" +
+        encodeURIComponent("https://toutiao.com/group/123/")
+    );
+  const html = `<div class="result-content">
+      <a href="${href}">MINIMAX-W 中期业绩公告</a>
+      <a href="${href}">公告显示上市开支为 5,733 千美元，收入同比增长 283.1%。</a>
+      <a href="https://profile.zjurl.cn/u/1">高谈阔论</a>
+    </div>
+    <div class="result-content">
+      <a href="https://example.com/unrelated">完全不相关</a>
+      <a href="https://example.com/unrelated">电子元件</a>
+    </div>`;
+  assert.equal(unwrapToutiaoUrl(href), "https://toutiao.com/group/123/");
+  const parsed = parseToutiaoResults(html, 10, "MINIMAX 中期业绩 上市开支");
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0]?.url, "https://toutiao.com/group/123/");
+  assert.match(parsed[0]?.title ?? "", /MINIMAX-W/);
+  assert.match(parsed[0]?.snippet ?? "", /5,733/);
 });
 
 test("多查询并发：round-robin 合并、URL 去重、结果截断", async () => {

@@ -14,6 +14,8 @@ import {
   DEFAULT_FETCH_TIMEOUT_MS,
 } from "./types.js";
 import { looksLikeHtml, renderHtml } from "./html.js";
+import { extractPdfText, isPdfBytes } from "./pdf.js";
+import { webFetch } from "./http.js";
 
 const USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
@@ -224,7 +226,7 @@ async function fetchOnce(url: URL, timeoutMs: number): Promise<TimedResponse> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
   try {
-    const response = await fetch(url, {
+    const response = await webFetch(url, {
       redirect: "manual",
       headers: {
         "User-Agent": USER_AGENT,
@@ -275,12 +277,44 @@ export function createHttpFetchProvider(): WebFetchProvider {
           }
 
           const contentType = response.headers.get("content-type") ?? "";
-          if (!isTextualContentType(contentType)) {
+          const pdfHint =
+            /application\/pdf/i.test(contentType) ||
+            /\.pdf(?:$|[?#])/i.test(current.pathname + current.search);
+          const octetStream = /application\/octet-stream/i.test(contentType);
+          if (!pdfHint && !octetStream && !isTextualContentType(contentType)) {
             await response.body?.cancel().catch(() => undefined);
             throw new Error(`不支持的内容类型：${contentType || "(unknown)"}`);
           }
 
           const { bytes, truncated } = await readCappedBody(response, opts.maxBytes);
+          if (!isPdfBytes(bytes)) {
+            if (pdfHint || octetStream) {
+              throw new Error("响应类型声明为 PDF/二进制，但内容不是有效的 PDF");
+            }
+          } else {
+            if (truncated) {
+              throw new Error("PDF 超过读取上限，无法完整解析");
+            }
+            const extracted = await extractPdfText(bytes);
+            if (!extracted.text.trim()) {
+              throw new Error("PDF 没有可提取的文本（可能是扫描件或加密文档）");
+            }
+            return {
+              finalUrl: current.toString(),
+              status: response.status,
+              ...(response.statusText ? { statusText: response.statusText } : {}),
+              contentType: contentType || "application/pdf",
+              charset: "utf-8",
+              text: extracted.text,
+              truncatedBytes: truncated,
+              pdfPages: extracted.pages,
+              ...(extracted.skippedPages > 0 ? { pdfSkippedPages: extracted.skippedPages } : {}),
+            };
+          }
+          if (!isTextualContentType(contentType)) {
+            throw new Error(`不支持的内容类型：${contentType || "(unknown)"}`);
+          }
+
           const charset = normalizeCharset(
             charsetFromContentType(contentType) ?? charsetFromMeta(bytes)
           );
@@ -385,6 +419,8 @@ export class WebFetchService {
       outputTruncated,
       totalContentChars,
       outputLimit: this.maxOutputChars,
+      ...(raw.pdfPages !== undefined ? { pdfPages: raw.pdfPages } : {}),
+      ...(raw.pdfSkippedPages !== undefined ? { pdfSkippedPages: raw.pdfSkippedPages } : {}),
     };
   }
 }

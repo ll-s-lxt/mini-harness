@@ -17,6 +17,9 @@ import { createBingProvider } from "./providers/bing.js";
 import { createTavilyProvider } from "./providers/tavily.js";
 import { createSerperProvider } from "./providers/serper.js";
 import { createMockSearchProvider } from "./providers/mock.js";
+import { create360Provider } from "./providers/so360.js";
+import { createSogouProvider } from "./providers/sogou.js";
+import { createToutiaoProvider } from "./providers/toutiao.js";
 import { canonicalizeUrl, FusedSearchProvider, type ProviderSlot } from "./fusion.js";
 
 export * from "./types.js";
@@ -24,9 +27,21 @@ export { createBingProvider, parseBingResults, unwrapBingUrl } from "./providers
 export { createTavilyProvider } from "./providers/tavily.js";
 export { createSerperProvider } from "./providers/serper.js";
 export { createMockSearchProvider } from "./providers/mock.js";
+export { create360Provider, parse360Results, unwrap360Url } from "./providers/so360.js";
+export { createSogouProvider, parseSogouResults } from "./providers/sogou.js";
+export { createToutiaoProvider, parseToutiaoResults, unwrapToutiaoUrl } from "./providers/toutiao.js";
+export { EastmoneyService, selectAnnouncements } from "./eastmoney.js";
+export type {
+  CompanyRef,
+  AnnouncementRef,
+  AnnouncementDetail,
+  FinancialReportProvider,
+} from "./eastmoney.js";
 export { FusedSearchProvider, canonicalizeUrl, DEFAULT_FUSION_K } from "./fusion.js";
 export type { FusionOptions, ProviderSlot } from "./fusion.js";
 export { renderHtml, tidyMarkdown, looksLikeHtml } from "./html.js";
+export { extractPdfText, isPdfBytes } from "./pdf.js";
+export type { PdfTextResult } from "./pdf.js";
 export {
   WebFetchService,
   createHttpFetchProvider,
@@ -57,6 +72,9 @@ interface BuiltProvider {
 function buildProvider(id: string, env: Env): BuiltProvider {
   if (id === "mock") return { provider: createMockSearchProvider(), available: true };
   if (id === "bing") return { provider: createBingProvider(), available: true };
+  if (id === "360") return { provider: create360Provider(), available: true };
+  if (id === "sogou") return { provider: createSogouProvider(), available: true };
+  if (id === "toutiao") return { provider: createToutiaoProvider(), available: true };
   if (id === "tavily") {
     const key = env.TAVILY_API_KEY?.trim();
     return key
@@ -78,9 +96,12 @@ function buildProvider(id: string, env: Env): BuiltProvider {
         };
   }
   return {
-    provider: createUnavailableProvider(id, "未知 provider，可选 bing / tavily / serper / mock"),
+    provider: createUnavailableProvider(
+      id,
+      "未知 provider，可选 360 / sogou / toutiao / bing / tavily / serper / mock"
+    ),
     available: false,
-    reason: "未知 provider，可选 bing / tavily / serper / mock",
+    reason: "未知 provider，可选 360 / sogou / toutiao / bing / tavily / serper / mock",
   };
 }
 
@@ -91,12 +112,15 @@ function splitProviderList(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
-/** auto：所有已配置的 backend（Bing 始终可用，付费 provider 需要 key）。 */
+/** auto：所有已配置的 backend（360/Bing 始终可用，付费 provider 需要 key）。 */
 function autoProviderIds(env: Env): string[] {
-  const ids = ["tavily", "serper", "bing"];
+  const ids = ["tavily", "serper", "360", "sogou", "toutiao", "bing"];
   return ids.filter(
     (id) =>
       id === "bing" ||
+      id === "360" ||
+      id === "sogou" ||
+      id === "toutiao" ||
       (id === "tavily" && Boolean(env.TAVILY_API_KEY?.trim())) ||
       (id === "serper" && Boolean(env.SERPER_API_KEY?.trim()))
   );

@@ -1,5 +1,6 @@
 import * as cheerio from "cheerio";
 import type { ProviderSearchResult, SearchRequestOptions, WebSearchProvider, WebSource } from "../types.js";
+import { webFetch } from "../http.js";
 
 const USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
@@ -76,7 +77,7 @@ async function fetchBingPage(
   });
 
   try {
-    const response = await fetch(`${host}/search?${params.toString()}`, {
+    const response = await webFetch(`${host}/search?${params.toString()}`, {
       headers: {
         "User-Agent": USER_AGENT,
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",

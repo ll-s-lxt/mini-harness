@@ -1,4 +1,5 @@
 import type { ProviderSearchResult, SearchRequestOptions, WebSearchProvider } from "../types.js";
+import { webFetch } from "../http.js";
 
 interface TavilyResponse {
   answer?: string;
@@ -14,7 +15,7 @@ export function createTavilyProvider(apiKey: string): WebSearchProvider {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
       try {
-        const response = await fetch("https://api.tavily.com/search", {
+        const response = await webFetch("https://api.tavily.com/search", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

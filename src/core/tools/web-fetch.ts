@@ -35,6 +35,11 @@ export function formatFetchOutput(result: WebFetchResult): string {
   const status = `HTTP ${result.status}${result.statusText ? ` ${result.statusText}` : ""}`;
   const header = [`Fetched ${result.finalUrl} (${status})`, `Content-Type: ${result.contentType}`];
   if (!/charset=/i.test(result.contentType)) header.push(`Charset: ${result.charset}`);
+  if (result.pdfPages !== undefined) {
+    header.push(
+      `PDF Pages: ${result.pdfPages}${result.pdfSkippedPages ? ` (+${result.pdfSkippedPages} 页未读取)` : ""}`
+    );
+  }
   if (result.title) header.push(`Title: ${result.title}`);
   if (result.status < 200 || result.status >= 300) {
     header.push("注意：这不是 2xx 响应，内容可能是错误页或拦截页。");

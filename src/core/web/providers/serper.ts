@@ -1,4 +1,5 @@
 import type { ProviderSearchResult, SearchRequestOptions, WebSearchProvider } from "../types.js";
+import { webFetch } from "../http.js";
 
 interface SerperResponse {
   answerBox?: { answer?: string; snippet?: string };
@@ -14,7 +15,7 @@ export function createSerperProvider(apiKey: string): WebSearchProvider {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
       try {
-        const response = await fetch("https://google.serper.dev/search", {
+        const response = await webFetch("https://google.serper.dev/search", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

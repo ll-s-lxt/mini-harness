@@ -88,6 +88,10 @@ export interface ProviderFetchResult {
   text: string;
   /** 响应体超过 maxBytes，只读取了前一部分 */
   truncatedBytes: boolean;
+  /** PDF 成功提取的页数 */
+  pdfPages?: number;
+  /** 超过 maxPdfPages 未读取的页数 */
+  pdfSkippedPages?: number;
 }
 
 /** web_fetch 的 provider seam。 */
@@ -111,6 +115,8 @@ export interface WebFetchResult {
   outputTruncated: boolean;
   totalContentChars: number;
   outputLimit: number;
+  pdfPages?: number;
+  pdfSkippedPages?: number;
 }
 
 export const DEFAULT_FETCH_MAX_OUTPUT_CHARS = 12_000;

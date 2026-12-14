@@ -137,15 +137,21 @@ PresetBinding（租约）
 | [src/core/preset/definition.ts](../src/core/preset/definition.ts) | `entryListProblem` / `flattenEntries`，支持嵌套 group 与 disabled |
 | [src/core/preset/registry.ts](../src/core/preset/registry.ts) | eager activation、broken、revision、引用计数、select |
 | [src/core/preset/loader.ts](../src/core/preset/loader.ts) | `presets.json` + `presets.local.json` 合并 |
-| [src/core/plugins/catalog.ts](../src/core/plugins/catalog.ts) | 内置插件：shell / files / web / web-search |
+| [src/core/plugins/catalog.ts](../src/core/plugins/catalog.ts) | 内置插件：shell / files / web / web-fetch / web-search / web-research / financial-report |
 | [src/core/agent/index.ts](../src/core/agent/index.ts) | `PresetTarget` 实现：应用 binding、释放旧租约 |
 | [src/core/session/index.ts](../src/core/session/index.ts) | `presetId` 记录与 `isEmpty` |
 | [src/core/web/index.ts](../src/core/web/index.ts) | provider seam、多查询合并、跨 query 去重 |
 | [src/core/web/fusion.ts](../src/core/web/fusion.ts) | 多 backend 并发、RRF / round-robin、URL 规范化 |
 | [src/core/web/fetch.ts](../src/core/web/fetch.ts) | HTTP fetch provider、重定向、charset、私网防护、正文截断 |
+| [src/core/web/http.ts](../src/core/web/http.ts) | 代理感知的 webFetch（HTTP_PROXY/HTTPS_PROXY + 直连回退） |
+| [src/core/web/pdf.ts](../src/core/web/pdf.ts) | PDF 文本提取（pdfjs + CMap，支持中文） |
 | [src/core/web/html.ts](../src/core/web/html.ts) | HTML 清洗与 Markdown 转换 |
+| [src/core/web/providers/](../src/core/web/providers/) | Bing / 360 / 搜狗 / 头条 / Tavily / Serper / Mock |
+| [src/core/web/eastmoney.ts](../src/core/web/eastmoney.ts) | 港股/A股证券解析、公告列表、公告正文/PDF |
 | [src/core/tools/web-search.ts](../src/core/tools/web-search.ts) | `web_search` 的 schema / 校验 / 格式化 |
 | [src/core/tools/web-fetch.ts](../src/core/tools/web-fetch.ts) | `web_fetch` 的 schema / 校验 / 格式化 |
+| [src/core/tools/web-research.ts](../src/core/tools/web-research.ts) | `web_research`：搜索 + 正文摘录 + PDF 跟进 |
+| [src/core/tools/financial-report.ts](../src/core/tools/financial-report.ts) | `financial_report`：公司公告/财报 PDF 查询 |
 
 ### 2.2 生命周期
 
@@ -254,15 +260,16 @@ web_search (model-facing)
   ├─ 参数校验：非空、数量上限、去重
   ├─ service.search(queries)
   │    ├─ provider = createSearchProvider(env, config)
-  │    ├─ 每个 query 并发
-  │    ├─ 任一失败 → 等所有 started 结束 → 抛第一个错误
-  │    └─ round-robin 合并 + URL 去重 + maxResults 截断
-  └─ formatSearchOutput：不可信告示 + 来源 + 引用要求
+  │    ├─ 单 provider 或 FusedSearchProvider(360/搜狗/头条/Bing/…)
+  │    ├─ 每个 query 并发；中文 backend 内部串行/退避
+  │    ├─ 部分 backend 失败 → 保留其余结果
+  │    └─ RRF/round-robin + URL 规范化去重 + maxResults 截断
+  └─ formatSearchOutput：不可信告示 + 来源 + backend 标注
 ```
 
-provider 不可用时（缺 key、未知名字），`preset` 仍然成功激活，因为工具注册只依赖配置，不依赖后端就绪 —— 这是 DSH “stable registration” 的简化版。
+provider 不可用时（缺 key、未知名字、验证码），`preset` 仍然成功激活；多 provider 会降级使用其它 backend —— 这是 DSH “stable registration” 的简化版。
 
-`web_fetch` 同样只有 model-facing contract（只传 `url`）；HTTP provider 负责重定向、私网检查、charset、大小上限，service 负责 HTML→Markdown 与正文截断。因此以后替换成浏览器渲染 provider 时，工具 schema 和 preset 声明都不用改。
+`web_fetch` 同样只有 model-facing contract（只传 `url`）；HTTP provider 负责重定向、私网检查、charset、大小上限和 PDF 提取，service 负责 HTML→Markdown 与正文截断。`web_research` 在同一个 seam 上组合搜索 + 正文 + PDF；`financial_report` 则把“公司 → 公告 → PDF”做成一个通用工具。以后替换成浏览器渲染 provider 时，工具 schema 和 preset 声明都不用改。
 
 搜索侧额外实现了多 backend 融合：`createSearchProvider` 在选到多个 backend 时返回 `FusedSearchProvider`，每个 query 并发调用所有可用 backend，再用 RRF（默认）或 round-robin 合并，规范化 URL 去重并记录来源。部分 backend 失败不影响其余结果；这层完全在 provider seam 后面，`createWebSearchTool()` 和 preset 声明不需要知道有几个 backend。
 
@@ -300,3 +307,7 @@ MiniHarness 刻意没有复刻完整 Cordis 运行时，以下差异是有意为
 [`tests/web-fetch.test.ts`](../tests/web-fetch.test.ts) 覆盖 HTML→Markdown 清洗、最终 URL/状态、charset（含 GBK）、重定向、大小/正文截断、二进制拒绝、私网防护、工具错误格式化，以及 `presets.json` 中 `web-fetch` 的真实装配。
 
 [`tests/search-fusion.test.ts`](../tests/search-fusion.test.ts) 覆盖 URL 规范化、RRF/round-robin 顺序、跨 backend 去重与元数据合并、部分/全部失败、单 provider 兼容、auto/列表/环境变量选择，以及融合结果经 `web_search` 工具的输出。
+
+[`tests/web-research.test.ts`](../tests/web-research.test.ts) 覆盖来源相关性排序、正文摘录定位、PDF 链接跟进与失败降级。
+
+[`tests/financial-report.test.ts`](../tests/financial-report.test.ts) 覆盖公告相关性排序、公司→公告→PDF→摘录、PDF 失败回退公告正文。

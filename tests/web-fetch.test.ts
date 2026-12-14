@@ -2,12 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { AddressInfo } from "node:net";
 import {
   WebFetchService,
   createBuiltinPlugins,
   createHttpFetchProvider,
   createMockFetchProvider,
+  extractPdfText,
   isPrivateIp,
   loadPresets,
   parseFetchUrl,
@@ -194,8 +197,16 @@ test("私网默认拒绝，allowPrivateHosts=true 才允许", async () => {
   }
 });
 
-test("HTTP provider：真实请求、重定向、charset、二进制与大小限制", async () => {
+test("extractPdfText：从 PDF 提取文本", async () => {
+  const bytes = new Uint8Array(readFileSync(path.join(process.cwd(), "tests/fixtures/dummy.pdf")));
+  const result = await extractPdfText(bytes);
+  assert.equal(result.pages, 1);
+  assert.match(result.text, /Dummy PDF file/);
+});
+
+test("HTTP provider：真实请求、重定向、charset、二进制、PDF 与大小限制", async () => {
   const gbk = Buffer.from([0xd6, 0xd0, 0xce, 0xc4]); // “中文”的 GBK 编码
+  const dummyPdf = readFileSync(path.join(process.cwd(), "tests/fixtures/dummy.pdf"));
   const server = http.createServer((req, res) => {
     if (req.url === "/redirect") {
       res.writeHead(302, { Location: "/page" });
@@ -220,6 +231,16 @@ test("HTTP provider：真实请求、重定向、charset、二进制与大小限
     if (req.url === "/binary") {
       res.writeHead(200, { "Content-Type": "image/png" });
       res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      return;
+    }
+    if (req.url === "/file.pdf") {
+      res.writeHead(200, { "Content-Type": "application/pdf" });
+      res.end(dummyPdf);
+      return;
+    }
+    if (req.url === "/fake.pdf") {
+      res.writeHead(200, { "Content-Type": "application/pdf" });
+      res.end("<html>not a pdf</html>");
       return;
     }
     if (req.url === "/big") {
@@ -256,6 +277,12 @@ test("HTTP provider：真实请求、重定向、charset、二进制与大小限
     assert.equal(gbkResult.content, "中文");
 
     await assert.rejects(() => service.fetch(`${base}/binary`), /不支持的内容类型/);
+
+    const pdf = await service.fetch(`${base}/file.pdf`);
+    assert.equal(pdf.pdfPages, 1);
+    assert.equal(pdf.contentType, "application/pdf");
+    assert.match(pdf.content, /Dummy PDF file/);
+    await assert.rejects(() => service.fetch(`${base}/fake.pdf`), /不是有效的 PDF/);
 
     const capped = new WebFetchService({
       provider: createHttpFetchProvider(),

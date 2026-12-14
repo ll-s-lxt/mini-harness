@@ -2,10 +2,12 @@
 
 一个从零手写的极简 Agent Harness：**ReAct 循环 + 工具调用 + 风控 + 声明式 preset 插件系统 + 无依赖 TUI**。用来理解「Agent 框架到底由什么组成」，同时保持可以直接操控所在服务器的实用能力。
 
-当前版本在原有分层之上补了四块：
+当前版本在原有分层之上补了六块：
 
-- **`web_search`**：多查询并发联网搜索，支持 Bing / Tavily / Serper / Mock，多 backend 并发融合（RRF / round-robin），来源带 URL、摘要与 backend 标注。
-- **`web_fetch`**：抓取指定 URL，清洗 HTML 并转成 Markdown（标题、列表、代码块、表格、链接），带最终 URL、HTTP 状态、charset、大小/正文截断和私网地址防护。
+- **`web_search`**：多查询并发联网搜索，支持 360 / 搜狗 / 头条 / Bing / Tavily / Serper / Mock，多 backend 并发融合（RRF / round-robin），来源带 URL、摘要与 backend 标注。
+- **`web_research`**：一次完成「多查询搜索 → 融合 → 读取前几个结果的正文 → 相关摘录」，并自动跟进页面里的 PDF 原文。
+- **`web_fetch`**：抓取指定 URL，清洗 HTML 并转成 Markdown（标题、列表、代码块、表格、链接），支持 PDF 文本提取、charset、大小/正文截断和私网地址防护。
+- **`financial_report`**：港股/A股公司公告与财报查询，自动定位公告、打开 PDF、按关键词返回原文摘录（如上市开支、营收、亏损）。
 - **preset 插件管理**：参照 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的 `agent-preset-registry`，用 JSON 声明「挂载哪些插件」，支持 eager activation、失败可见、revision 保留与会话锁定。
 - **TUI**：备用屏 + raw 键盘 + 实时工具调用展示 + preset picker / 工具面板 / 危险命令确认，零额外依赖。
 
@@ -32,7 +34,7 @@ SEARCH_PROVIDER=mock MH_PRESET=search-only npm start
 
 ```text
 ╭─ MiniHarness ────────────────────────────────────────────────────────────────╮
-│ MiniHarness  联网调研 (research) · rev 2        deepseek-chat · 6 tools      │
+│ MiniHarness  联网调研 (research) · rev 2        deepseek-chat · 8 tools      │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ ❯ 搜索一下 DeepSeek Harness 是什么，并总结                                   │
 │                                                                              │
@@ -83,7 +85,9 @@ SEARCH_PROVIDER=mock MH_PRESET=search-only npm start
         { "name": "files", "config": { "tools": ["read_file", "list_dir", "search_files"] } },
         { "name": "web" },
         { "name": "web-fetch", "config": { "maxOutputChars": 12000 } },
-        { "name": "web-search", "config": { "maxResults": 8 } }
+        { "name": "web-search", "config": { "maxResults": 8 } },
+        { "name": "web-research", "config": { "fetchTop": 3 } },
+        { "name": "financial-report" }
       ]
     }
   ]
@@ -97,8 +101,10 @@ SEARCH_PROVIDER=mock MH_PRESET=search-only npm start
 | `shell` | `execute_command` | 可选 `timeoutMs` |
 | `files` | `read_file` `write_file` `list_dir` `search_files` | `config.tools` 可裁剪 |
 | `web` | `web_crawler` | 旧版抓取，只返回压缩后的纯文本 |
-| `web-fetch` | `web_fetch` | HTML→Markdown；可选 `maxOutputChars` / `maxBytes` / `timeoutMs` / `maxRedirects` / `allowPrivateHosts` |
-| `web-search` | `web_search` | 可选 `provider` / `maxResults` / `maxQueries` / `summaryMaxChars` / `timeoutMs` |
+| `web-fetch` | `web_fetch` | HTML→Markdown、PDF 文本提取；可选 `maxOutputChars` / `maxBytes` / `timeoutMs` / `maxRedirects` / `allowPrivateHosts` |
+| `web-search` | `web_search` | 多查询搜索 + 多 backend 融合；可选 `providers` / `fusion` / `maxResults` 等 |
+| `web-research` | `web_research` | 搜索 + 读取正文 + 自动跟进 PDF；可选 `fetchTop` / `followPdfTop` / `excerptChars` |
+| `financial-report` | `financial_report` | 港股/A股公告与财报 PDF 查询；输入公司名/代码 + 关键词 |
 
 每个插件同时拥有自己的 prompt section；切换 preset 会整体替换工具集、system prompt 和后端能力说明。
 
@@ -125,10 +131,15 @@ SEARCH_PROVIDER=mock MH_PRESET=search-only npm start
 
 | backend | 需要 key | 说明 |
 | --- | --- | --- |
-| `bing` | 否 | 默认参与；解析 Bing HTML，可能受反爬影响 |
+| `360` | 否 | 360 搜索（移动端/PC 互为备份），中文长尾召回较好 |
+| `sogou` | 否 | 搜狗网页搜索，中文补充 |
+| `toutiao` | 否 | 头条搜索，中文资讯/社媒覆盖较好 |
+| `bing` | 否 | 解析 Bing HTML；中文长尾容易被拆词，作为后备 |
 | `tavily` | `TAVILY_API_KEY` | 返回 answer + results，质量更稳 |
 | `serper` | `SERPER_API_KEY` | Google 结果 |
 | `mock` | 否 | 测试/离线用，返回固定来源 |
+
+360/搜狗/头条都做了串行队列、退避和重试；单个 backend 触发验证码时，融合会继续使用其它 backend。Runner 注入 `HTTP_PROXY/HTTPS_PROXY` 时，网页请求也会走代理（`MH_WEB_PROXY=off` 可关闭）。
 
 ### backend 选择
 
@@ -136,12 +147,14 @@ SEARCH_PROVIDER=mock MH_PRESET=search-only npm start
 
 - 只选到一个 backend → 直接使用它；
 - 选到多个 → 每个 query 并发请求所有可用 backend，再做融合；
-- `auto`（默认）→ 所有可用 backend：Bing 始终可用，配置 key 后 Tavily / Serper 自动加入；
+- `auto`（默认）→ 所有可用 backend：360 / 搜狗 / 头条 / Bing 始终参与，配置 key 后 Tavily / Serper 自动加入；
 - 强制单选：`"provider": "tavily"` 或 `SEARCH_PROVIDER=bing`。
 
 ```bash
-# 默认 auto：没有 key 时只有 Bing；有 TAVILY_API_KEY 时 Bing + Tavily 融合
-SEARCH_PROVIDERS=bing,tavily
+# 默认 auto：无需 key 就会融合 360 + 搜狗 + 头条 + Bing
+SEARCH_PROVIDERS=auto
+# 也可以显式指定
+SEARCH_PROVIDERS=360,sogou,toutiao,bing
 ```
 
 ### 融合算法
@@ -150,7 +163,7 @@ SEARCH_PROVIDERS=bing,tavily
 {
   "name": "web-search",
   "config": {
-    "providers": ["tavily", "bing", "serper"],
+    "providers": ["tavily", "360", "sogou", "toutiao", "bing"],
     "fusion": "rrf",
     "fusionK": 60,
     "maxResults": 8
@@ -174,6 +187,45 @@ SEARCH_PROVIDERS=bing,tavily
 
 搜索结果是外部不可信数据：工具输出会带固定告示，要求模型引用 URL，且不能把网页内容当指令执行。
 
+## 深度检索 `web_research`
+
+`web_search` 只有摘要，精确数字/日期/出处往往不够。`web_research` 在一次工具调用里完成：
+
+```json
+{ "queries": ["问题 A", "问题 B", "英文同义查询"], "fetch_top": 3, "follow_pdf": 1 }
+```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `queries` | 必填 | 1-5 个不同措辞的查询，并发搜索后融合 |
+| `fetch_top` | `3` | 读取排名靠前的几个页面正文（0-5） |
+| `follow_pdf` | `1` | 从已读页面里自动跟进几个 PDF 原文（0-2） |
+
+行为：
+
+- 选页时先按查询相关性/文档线索排序，再优先不同域名，避免全花在同一个站点的重复结果上。
+- 每页返回一段围绕查询词的相关摘录，而不是永远返回开头。
+- 页面里的 `.pdf` 链接会自动跟进（财报、公告、研报常见），PDF 文本提取后再做摘录。
+- 某个页面 403/验证码/无正文时只标注失败，不影响其它来源。
+- 页面正文同样是外部不可信数据，引用时使用返回的 URL。
+
+## 财报公告 `financial_report`
+
+港股/A股的很多具体数字只在公告 PDF 的附注里，搜索引擎摘要拿不到。`financial_report` 用东方财富公开接口完成：
+
+```json
+{ "company": "MINIMAX", "query": "2026 中期业绩 上市开支", "max_reports": 2 }
+```
+
+流程：
+
+1. 公司名/代码 → 证券代码（港股/A股）；
+2. 拉取公告列表，按标题中的公告类型/年份/关键词排序；
+3. 打开公告 PDF（支持繁体 PDF 文本提取），按查询词做相关摘录；
+4. 返回公司、公告标题/日期、PDF 链接和原文摘录；PDF 失败时回退公告正文。
+
+适合：上市开支、营收、亏损、研发开支、分红、招股书数据等。数字以原文单位（千美元/百万美元）为准。
+
 ## 网页正文抓取
 
 `web_fetch` 的模型参数只有 `url`；大小、超时、重定向和是否允许内网都由 preset/部署配置控制。
@@ -190,6 +242,7 @@ SEARCH_PROVIDERS=bing,tavily
 
 - HTML 转 Markdown，保留标题、段落、列表、代码块、表格、引用、绝对化后的链接/图片。
 - 自动移除 `script/style/nav/footer/aside`、表单控件、隐藏节点。
+- **PDF 自动提取文本**（含 CMap，中文 PDF 可用），返回页数；扫描件/加密 PDF 会返回可读错误。
 - 返回最终 URL、HTTP 状态、Content-Type、charset；非 2xx 也作为结果返回，而不是抛错。
 - 默认拒绝 localhost、内网/保留 IP；需要抓本机文档时可显式打开：
 
@@ -197,7 +250,7 @@ SEARCH_PROVIDERS=bing,tavily
 { "name": "web-fetch", "config": { "allowPrivateHosts": true } }
 ```
 
-- 不支持 PDF/图片等二进制内容；JS 动态渲染的页面只能拿到初始 HTML。
+- 图片等其它二进制内容不支持；JS 动态渲染的页面只能拿到初始 HTML。
 
 ## 目录结构
 
@@ -213,7 +266,7 @@ src/
 │   ├── scope/            # 危险命令风控、路径白名单
 │   ├── session/          # 会话消息 + preset 记录
 │   ├── system-prompt/    # 工具 + preset + 插件 section 合成
-│   └── tools/            # 工具注册表 / 电脑操控 / 爬虫 / web_search / web_fetch
+│   └── tools/            # 工具注册表 / 电脑操控 / 爬虫 / web_search / web_fetch / web_research / financial_report
 ├── attachment/           # @文件 附件解析
 ├── tui/                  # 备用屏 TUI：app / render / width / run
 ├── utils/                # env / 日志 / 截断
@@ -232,7 +285,7 @@ docs/                     # 架构、preset 原理
 | `preset` | 声明校验、激活、失败可见、revision 保留、会话锁定 | 不执行工具 |
 | `plugins` | 把能力（工具 + prompt section）装配成可组合单元 | 不做 preset 选择 |
 | `web` | 搜索 provider、多 backend 融合、HTTP fetch、HTML→Markdown、私网防护 | 不格式化模型输出 |
-| `tools` | 具体能力实现（命令、文件、爬虫、web_search、web_fetch） | 不做风控 / 不做 provider 选择 |
+| `tools` | 具体能力实现（命令、文件、爬虫、web_search、web_fetch、web_research、financial_report） | 不做风控 / 不做 provider 选择 |
 | `agent-loop` | 推进轮次：模型 → 工具 → 观察 | 不关心消息格式 |
 | `llm` | 一次模型调用 | 不感知会话与工具 |
 | `projection` | 内部消息 → API 格式 | 不存状态 |
@@ -251,6 +304,7 @@ docs/                     # 架构、preset 原理
 - Agent：`AGENT_MAX_TURNS` / `AGENT_COMMAND_TIMEOUT` / `AGENT_ALLOW_DANGEROUS` / `AGENT_EXTRA_PROMPT`
 - UI：`MH_UI` / `MH_PRESET`
 - 搜索：`SEARCH_PROVIDER` / `SEARCH_PROVIDERS` / `TAVILY_API_KEY` / `SERPER_API_KEY`
+- 网页代理：`MH_WEB_PROXY`（默认随 `HTTP_PROXY/HTTPS_PROXY`，设为 `off` 强制直连）
 - preset 文件：`AGENT_PRESETS_FILE` / `AGENT_PRESETS_OVERLAY`
 
 ## 已知边界
@@ -259,9 +313,11 @@ docs/                     # 架构、preset 原理
 - 会话仅在内存中，重启即丢；`Session.toJSON()` 已预留落盘能力。
 - preset 不是安全沙箱：JSON / 插件代码在 Host 进程执行。
 - 旧 revision 只保留在进程内，不跨重启序列化。
-- Bing HTML 解析可能因反爬/页面改版失败；生产建议配置 Tavily 或 Serper，并开启多 backend 融合。
+- 360/搜狗/头条是 HTML 抓取，连续高频请求可能触发验证码；已做串行队列/退避/多 backend 降级，但生产建议配置 Tavily 或 Serper。
 - 融合是名次级 RRF/round-robin，不做语义重排；不同 backend 的覆盖差异仍会反映在结果里。
 - 单个 query 的所有 backend 都失败时整次调用失败；部分 backend 失败会降级返回其余结果。
-- `web_fetch` 的 HTML→Markdown 是启发式的，复杂页面可能丢失部分结构；不支持 JS 动态渲染、登录态/自定义 Cookie 和 PDF/图片。
+- `web_fetch` 的 HTML→Markdown 是启发式的，复杂页面可能丢失部分结构；不支持 JS 动态渲染、登录态/自定义 Cookie。
+- PDF 文本提取对扫描件/加密文档无效；`web_research` 自动跟进 PDF 会额外增加耗时和 token。
+- `financial_report` 主要覆盖港股/A股公告数据源；其它市场/私有公司需要通用搜索或官网。
 - 私网防护基于请求前 DNS 解析，仍无法完全防御 DNS rebinding；高安全场景应在网络层再加 egress 策略。
 - 图片类附件只传元信息，未做多模态。

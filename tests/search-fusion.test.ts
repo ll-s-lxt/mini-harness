@@ -163,9 +163,13 @@ test("FusedSearchProvider：全部失败 / 全部不可用都给出原因", asyn
 });
 
 test("createSearchProvider：单 provider 兼容与多 backend 自动融合", () => {
-  const singleBing = createSearchProvider({});
-  assert.equal(singleBing.id, "bing");
-  assert.ok(!(singleBing instanceof FusedSearchProvider));
+  const explicitBing = createSearchProvider({ SEARCH_PROVIDER: "bing" });
+  assert.equal(explicitBing.id, "bing");
+  assert.ok(!(explicitBing instanceof FusedSearchProvider));
+
+  const defaultAuto = createSearchProvider({});
+  assert.ok(defaultAuto instanceof FusedSearchProvider);
+  assert.deepEqual(defaultAuto.availableProviders, ["360", "sogou", "toutiao", "bing"]);
 
   const explicitTavily = createSearchProvider({}, { provider: "tavily" });
   assert.equal(explicitTavily.id, "tavily");
@@ -186,7 +190,7 @@ test("createSearchProvider：单 provider 兼容与多 backend 自动融合", ()
 
   const auto = createSearchProvider({ TAVILY_API_KEY: "key" });
   assert.ok(auto instanceof FusedSearchProvider);
-  assert.deepEqual(auto.availableProviders, ["tavily", "bing"]);
+  assert.deepEqual(auto.availableProviders, ["tavily", "360", "sogou", "toutiao", "bing"]);
 
   const commaEnv = createSearchProvider({
     SEARCH_PROVIDER: "bing, tavily",
