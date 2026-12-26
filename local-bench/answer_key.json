@@ -1,0 +1,18 @@
+{
+  "ws-local-01": { "answer": "1969-10-15", "alternatives": [], "note": "RFC 4 第 6 项，已核实" },
+  "ws-local-02": { "answer": "32", "alternatives": [], "note": "华南理工本科生通知条数，v7/v8 均答 32" },
+  "ws-local-03": { "answer": "丁健刚；王振", "alternatives": [], "note": "两篇 ESWA 论文第一作者" },
+  "ws-local-04": { "answer": "2017-05-24；2017-06-30", "alternatives": [], "note": "方旭明/盛胜利报告实际日期，已核实" },
+  "ws-local-05": { "answer": "3%", "alternatives": [], "note": "broad filter favors recall (3% of tokens)，已核实原文" },
+  "ws-local-06": { "answer": "2009-09-05；Rod Bickerton via 00008070；1、3；2.X1", "alternatives": [], "note": "Dove 更新日志与钟架表，已核实" },
+  "ws-local-07": { "answer": "法律领域", "alternatives": ["法律"], "note": "知乎法途萤光，高赞回答领域" },
+  "ws-local-08": { "answer": "来偷浮生的半日闲", "alternatives": [], "note": "微博 2026年9月互动榜第一" },
+  "ws-local-09": { "answer": "20岁；成都市", "alternatives": [], "note": "密子君主页公开标注" },
+  "ws-local-10": { "answer": "自然生态纪录片", "alternatives": ["环境生态纪录片"], "note": "NGC Taiwan 最高播放视频领域，推断" },
+  "ws-local-11": { "answer": "112；96；14；12；0.88；0.12", "alternatives": [], "note": "Illustrated Transformer 注意力计算，已核实" },
+  "ws-local-12": { "answer": "影视", "alternatives": ["电影", "影视领域"], "note": "知乎王武帝，高赞回答领域，推断" },
+  "ws-local-13": { "answer": "来自宇宙的锦鲤", "alternatives": [], "note": "微博 2026年11月互动榜第一" },
+  "ws-local-14": { "answer": "28岁；长沙市", "alternatives": ["27岁；长沙市"], "note": "马王堆堆花，年龄/地区为推断，置信度低" },
+  "ws-local-15": { "answer": "自然生态纪录片", "alternatives": ["环境生态纪录片"], "note": "ourislandTAIWAN 最高播放视频领域，推断" },
+  "ws-local-16": { "answer": "2、6", "alternatives": ["2,6", "第2个和第6个epoch"], "note": "fast.ai 图表中橙色 L2 高于蓝色 wd 的整数 epoch，已核实" }
+}

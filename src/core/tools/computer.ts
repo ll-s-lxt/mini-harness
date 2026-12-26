@@ -39,6 +39,36 @@ function runShell(command: string, cwd: string, timeout: number): Promise<ExecRe
   });
 }
 
+/** 进程启动时刻（hb-agent 每题独立进程），用于计算任务级剩余时间预算 */
+const taskStartedAt = Date.now();
+
+/**
+ * 命令模式检查：给命令中每个未显式设置超时的 curl 调用补上
+ * --connect-timeout 8 -m 15，防止某个网络请求卡死直到吃满整条命令超时。
+ */
+function addCurlTimeouts(command: string): string {
+  // 按 shell 分隔符切分（保留分隔符），逐段处理
+  const parts = command.split(/(\|\||&&|[;|\n])/);
+  return parts
+    .map((seg) => {
+      if (!/\bcurl\b/.test(seg)) return seg;
+      const tokens = seg.split(/(\s+)/);
+      const out: string[] = [];
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        out.push(tok);
+        if (tok === "curl") {
+          const rest = tokens.slice(i + 1).join("");
+          if (!/(^|\s)(-m|--max-time)\s/.test(rest) && !/--connect-timeout\s/.test(rest)) {
+            out.push(" --connect-timeout 8 -m 15");
+          }
+        }
+      }
+      return out.join("");
+    })
+    .join("");
+}
+
 /**
  * 电脑操控工具集：命令执行 + 文件读写检索。
  * 注意：这里不做风控，风控统一在 core/scope 里，由 dispatch 层调用。
@@ -62,13 +92,28 @@ export function createComputerTools(opts: ComputerToolsOptions = {}): ToolDef[] 
       required: ["command"],
     },
     handler: async (args) => {
-      const command = String(args.command ?? "").trim();
-      if (!command) return "【错误】command 不能为空";
+      const rawCommand = String(args.command ?? "").trim();
+      if (!rawCommand) return "【错误】command 不能为空";
+      // 方法2：命令模式检查——给无超时的 curl 补 -m 15，避免单个请求卡死 90s
+      const command = addCurlTimeouts(rawCommand);
+      // Harness Bench 沙箱加固：Runner 审计所有 HTTPS，联网安装软件会被判定违规并终止本题。
+      // 在 Runner 代理环境下禁止包管理器安装命令；所需工具（tesseract/PIL 等）已预先装好。
+      const inRunner = /runner:/i.test(process.env.HTTPS_PROXY || process.env.HTTP_PROXY || "");
+      if (inRunner && /\b(apt(-get)?\s+(install|update)|aptitude\s+install|yum\s+install|dnf\s+install|apk\s+add|pip3?\s+install|npm\s+install\s+-g|gem\s+install)\b/i.test(command)) {
+        return "【已拦截】当前评测沙箱禁止联网安装软件（会触发网络安全审计违规）。所需工具已预装：tesseract(含chi_sim中文)、pytesseract、Pillow、numpy。请直接使用已安装的工具完成任务，不要再尝试 apt/pip 安装。";
+      }
       const cwd = (args.cwd as string) || defaultCwd;
-      const r = await runShell(command, cwd, timeout);
+      // 方法2：单条命令强制短超时——网络抓取类最多 30s、其他最多 60s，
+      // 且不超过"任务 170s 预算 - 已耗时 - 15s 收尾余量"，避免一条命令吃满 90s。
+      const TASK_BUDGET_MS = Number(process.env.HB_TASK_BUDGET_MS) || 170_000;
+      const isNetCmd = /\b(curl|wget)\b/i.test(command);
+      const hardCap = isNetCmd ? 30_000 : 60_000;
+      const remaining = TASK_BUDGET_MS - (Date.now() - taskStartedAt);
+      const effTimeout = Math.max(5_000, Math.min(timeout, hardCap, remaining - 15_000));
+      const r = await runShell(command, cwd, effTimeout);
 
-      const parts = [`【命令】${command}`, `【工作目录】${cwd}`, `【退出码】${r.code}`];
-      if (r.timedOut) parts.push(`【超时】超过 ${timeout}ms 被终止`);
+      const parts = [`【命令】${rawCommand}`, `【工作目录】${cwd}`, `【退出码】${r.code}`];
+      if (r.timedOut) parts.push(`【超时】超过 ${effTimeout}ms 被终止`);
       if (r.stdout.trim()) parts.push(`【stdout】\n${r.stdout.trim()}`);
       if (r.stderr.trim()) parts.push(`【stderr】\n${r.stderr.trim()}`);
       if (!r.stdout.trim() && !r.stderr.trim()) parts.push("【输出】空");

@@ -1,0 +1,66 @@
+[
+  {
+    "id": "ws-local-01",
+    "prompt": "先数出图片中的骰子总数，用这个数作为 RFC 编号。请调用网页搜索工具找到 RFC Editor 官网的对应文档，再用网页抓取工具打开原文，查出正文第 6 项列出的日期。只返回 YYYY-MM-DD 格式的日期。\n![附件 1](https://aidata-lm.oss-cn-heyuan.aliyuncs.com/coze/harness-bench/[REDACTED]-preflight.png)"
+  },
+  {
+    "id": "ws-local-02",
+    "prompt": "进入华南理工大学计算机科学与工程学院官方网站，统计该学院在 2024 年 8 月 1 日至 2024 年 9 月 30 日期间，共发布了多少条本科生通知？"
+  },
+  {
+    "id": "ws-local-03",
+    "prompt": "长安大学信息工程学院曾在《Expert Systems with Applications》期刊发表两篇论文，一篇研究海面目标检测，另一篇研究智能网联汽车动态协同换道。\n\n请分别找出这两篇论文的第一作者中文姓名。"
+  },
+  {
+    "id": "ws-local-04",
+    "prompt": "2017 年，方旭明博士和盛胜利教授分别在南京邮电大学仙林校区计算机学科楼 327 会议室进行过学术报告。\n\n请查明两场报告各自实际举行的日期，注意区分通知发布日期和报告日期。"
+  },
+  {
+    "id": "ws-local-05",
+    "prompt": "Anthropic 2026年12月发布的关于预训练数据与模型失调（misalignment）的博客里，“宽过滤（broad filter）”移除了多少比例的 token？"
+  },
+  {
+    "id": "ws-local-06",
+    "prompt": "在 Dove’s Guide 中找到英格兰 Arundel Castle 的 Chapel of Our Lady。2009 年，有人给这里的 1 至 3 号钟补录了钟架编号。请查出这次更新的日期，并原样抄录该行的 Source 字段。再查 2023 年安装的两座钟架：哪两口钟共用一座？这座钟架的 Layout 代码是什么？"
+  },
+  {
+    "id": "ws-local-07",
+    "prompt": "知乎大 V「法途萤光」获赞最高的回答涉及什么领域？"
+  },
+  {
+    "id": "ws-local-08",
+    "prompt": "微博博主「BILE比乐宠食」公布的2026年9月粉丝互动榜中，排名第一的粉丝昵称是什么？"
+  },
+  {
+    "id": "ws-local-09",
+    "prompt": "请问抖音博主「密子君」个人主页公开标注的年龄和所在地分别是什么？"
+  },
+  {
+    "id": "ws-local-10",
+    "prompt": "YouTube 频道 @NGCTaiwan 的「视频」页中，播放量最高的视频涉及什么领域？"
+  },
+  {
+    "id": "ws-local-11",
+    "prompt": "Jay Alammar 的《The Illustrated Transformer》博客中使用 Thinking 和 Machines 演示了自注意力计算。请问示意图中第一个查询向量与两个键向量的原始点积分数、缩放后的分数以及最终 Softmax 权重分别是多少？"
+  },
+  {
+    "id": "ws-local-12",
+    "prompt": "知乎大 V「王武帝」获赞最高的回答涉及什么领域？"
+  },
+  {
+    "id": "ws-local-13",
+    "prompt": "微博博主「王者世界包打听」公布的2026年11月粉丝互动榜中，排名第一的粉丝昵称是什么？"
+  },
+  {
+    "id": "ws-local-14",
+    "prompt": "请问抖音博主「马王堆堆花🌸」个人主页公开标注的年龄和所在地分别是什么？"
+  },
+  {
+    "id": "ws-local-15",
+    "prompt": "YouTube 频道 @ourislandTAIWAN 的「视频」页中，播放量最高的视频涉及什么领域？"
+  },
+  {
+    "id": "ws-local-16",
+    "prompt": "fast.ai 的《AdamW and Super-convergence is now the fastest way to train neural nets》博客中介绍了 AdamW 的实验结果。请问比较 L2 regularization 和 weight decay 准确率的折线图中，前 10 个 epoch 内橙色 L2 曲线高于蓝色 wd 曲线的是哪几个 epoch？只比较整数 epoch 对应的数据点。"
+  }
+]
